@@ -19,6 +19,11 @@ services:
       ENABLE_MULTIARCH_ON_START: ${ENABLE_MULTIARCH_ON_START:-true}
       MULTIARCH_PLATFORMS: ${MULTIARCH_PLATFORMS:-arm64,amd64}
 
+      # Build caches (see Dockerfile). Backed by named volumes below so they
+      # persist across jobs and image updates. Big win for Gradle/Minecraft.
+      GRADLE_USER_HOME: ${GRADLE_USER_HOME:-/opt/gradle}
+      AGENT_TOOLSDIRECTORY: ${AGENT_TOOLSDIRECTORY:-/opt/hostedtoolcache}
+
 
       # Standalone/API mode only. Leave blank in broker mode.
       ACCESS_TOKEN: ${ACCESS_TOKEN:-}
@@ -28,6 +33,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - runner-work:/work
       - runner-diag:/actions-runner/_diag
+      - runner-gradle:/opt/gradle
+      - runner-toolcache:/opt/hostedtoolcache
     init: true
     stop_grace_period: 35s
     restart: unless-stopped
@@ -35,3 +42,5 @@ services:
 volumes:
   runner-work:
   runner-diag:
+  runner-gradle:
+  runner-toolcache:

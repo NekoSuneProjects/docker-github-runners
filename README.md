@@ -17,8 +17,11 @@ The runner image is intentionally kept small so it can be rebuilt quickly.
 - Docker Compose plugin
 - Git
 - Git LFS
+- GitHub CLI (`gh`)
 - curl
 - jq
+- openssl
+- Eclipse Temurin JDK 25 (for JVM/Gradle builds; see [Build caches](#build-caches-gradle--minecraft))
 - SSH client
 - basic archive/runtime utilities required by Actions
 
@@ -41,9 +44,25 @@ The following heavy build environments were deliberately removed for now:
 - PHP / Composer development tools
 - QEMU packages inside the runner image
 
+A JDK is the one exception: Eclipse Temurin 25 is baked in because the Neko client mod builds with Gradle on every push, and a per-job JDK download is the slowest part of a cold build. Maven, Gradle itself and other JVM tooling are still not installed — the Gradle wrapper and Loom pull what they need into the persistent `GRADLE_USER_HOME` cache below.
+
 Your application dependencies should normally be installed **inside the Docker image being built**, not inside this GitHub runner.
 
 GitHub JavaScript Actions still work because the official Actions runner package carries the runtime it needs.
+
+## Build caches (Gradle / Minecraft)
+
+JVM builds are cache-heavy, so the image bakes a JDK and keeps the two caches that dominate a cold build on named volumes that survive both jobs and image updates:
+
+| Env | Mount | Named volume | What it holds |
+| --- | --- | --- | --- |
+| `JAVA_HOME` | `/opt/java/temurin-25` | *(in image)* | Baked Temurin 25, so Gradle toolchains resolve a JDK locally instead of provisioning one per build |
+| `AGENT_TOOLSDIRECTORY` | `/opt/hostedtoolcache` | `runner-toolcache` | The Actions tool cache — `setup-java` / `setup-node` downloads. First job populates it, later jobs reuse it (no re-download) |
+| `GRADLE_USER_HOME` | `/opt/gradle` | `runner-gradle` | Gradle dependencies, wrapper, toolchain JDKs and the remapped Minecraft artifacts. A mod build downloads and remaps Minecraft **once**, not every run |
+
+The volumes are declared in `docker-compose.yml`. On a multi-runner node each runner gets its own copy (Gradle's own file locks make a shared `GRADLE_USER_HOME` safe, but per-runner volumes avoid contention). To force a clean rebuild, remove the volume: `docker volume rm <project>_runner-gradle`.
+
+Heap is **not** set here: the Gradle daemon's `-Xmx` lives in the mod repo's `gradle.properties`, so cap it there (e.g. `-Xmx2g`) on a memory-tight node rather than in this image.
 
 ## Multi-platform Docker images
 
